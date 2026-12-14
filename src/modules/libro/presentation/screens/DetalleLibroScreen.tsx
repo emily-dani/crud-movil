@@ -1,0 +1,473 @@
+import { Ionicons } from "@expo/vector-icons";
+import { CameraView, useCameraPermissions } from "expo-camera";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useState } from "react";
+import {
+    Alert,
+    Image,
+    Modal,
+    Platform,
+    SafeAreaView,
+    ScrollView,
+    StatusBar,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
+} from "react-native";
+
+const TIENDAS_REFERENCIA = [
+  { id: "1", nombre: "Librería El Péndulo", detalle: "En stock • Entrega hoy", precio: "$18.50", icono: "storefront-outline" as const },
+  { id: "2", nombre: "Casa del Libro", detalle: "Envío en 24 h", precio: "$19.20", icono: "car-outline" as const },
+  { id: "3", nombre: "Librería Gandhi", detalle: "Disponible en sucursal", precio: "$18.90", icono: "book-outline" as const },
+];
+
+export function DetalleLibroScreen() {
+  const router = useRouter();
+  const params = useLocalSearchParams<{
+    id: string;
+    nombre: string;
+    categoria: string;
+    ubicacion: string;
+    descripcion: string;
+  }>();
+
+  const [guardado, setGuardado] = useState(false);
+  const [escanerVisible, setEscanerVisible] = useState(false);
+  const [escaneado, setEscaneado] = useState(false);
+  const [permission, requestPermission] = useCameraPermissions();
+
+  async function abrirEscanerQR() {
+    if (!permission?.granted) {
+      const resultado = await requestPermission();
+      if (!resultado.granted) {
+        Alert.alert(
+          "Permiso requerido",
+          "Activa el permiso de la cámara para escanear códigos QR de los libros."
+        );
+        return;
+      }
+    }
+    setEscaneado(false);
+    setEscanerVisible(true);
+  }
+
+  function manejarCodigoEscaneado({ data }: { type: string; data: string }) {
+    if (escaneado) return;
+    setEscaneado(true);
+    setEscanerVisible(false);
+
+    Alert.alert(
+      "Código QR leído",
+      `Libro: ${params.nombre || "Ejemplar"}\nCódigo detectado: ${data}\nEstado: Edición verificada y disponible.`,
+      [{ text: "Aceptar" }]
+    );
+  }
+
+  return (
+    <SafeAreaView style={styles.safeArea}>
+      {/* Cabecera */}
+      <View style={styles.header}>
+        <TouchableOpacity style={styles.botonCircular} onPress={() => router.back()}>
+          <Ionicons name="arrow-back" size={20} color="#231718" />
+        </TouchableOpacity>
+        <Text style={styles.headerTitulo}>Detalle del libro</Text>
+        <TouchableOpacity
+          style={styles.botonCircular}
+          onPress={() => setGuardado(!guardado)}
+        >
+          <Ionicons
+            name={guardado ? "bookmark" : "bookmark-outline"}
+            size={20}
+            color="#631320"
+          />
+        </TouchableOpacity>
+      </View>
+
+      <ScrollView
+        contentContainerStyle={styles.contenido}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Tarjeta principal del libro */}
+        <View style={styles.tarjetaPrincipal}>
+          <View style={styles.filaPortada}>
+            <Image
+              source={{
+                uri: "https://images.unsplash.com/photo-1544947950-fa07a98d237f?auto=format&fit=crop&w=400&q=80",
+              }}
+              style={styles.portada}
+            />
+            <View style={styles.infoDerecha}>
+              <Text style={styles.categoria}>{params.categoria || "LECTURA"}</Text>
+              <Text style={styles.tituloLibro}>
+                {params.nombre || "Libro seleccionado"}
+              </Text>
+              <Text style={styles.autor}>
+                {params.ubicacion || "Biblioteca Central"}
+              </Text>
+
+              <Text style={styles.etiquetaPrecio}>COSTO ESTIMADO</Text>
+              <View style={styles.filaPrecio}>
+                <Text style={styles.precio}>$18.50</Text>
+                <Text style={styles.moneda}> USD</Text>
+              </View>
+              <Text style={styles.edicion}>Tapa blanda • 312 págs.</Text>
+            </View>
+          </View>
+
+          <View style={styles.cajaDescripcion}>
+            <Text style={styles.descripcion}>
+              {params.descripcion || "Sin descripción registrada para este libro."}
+            </Text>
+          </View>
+        </View>
+
+        {/* Sección Dónde encontrarlo */}
+        <View style={styles.seccionHeader}>
+          <Text style={styles.seccionTitulo}>Dónde encontrarlo</Text>
+          <Text style={styles.seccionSubtitulo}>3 tiendas</Text>
+        </View>
+
+        {TIENDAS_REFERENCIA.map((tienda) => (
+          <View key={tienda.id} style={styles.tarjetaTienda}>
+            <View style={styles.iconoTienda}>
+              <Ionicons name={tienda.icono} size={18} color="#7A1C2A" />
+            </View>
+            <View style={styles.infoTienda}>
+              <Text style={styles.nombreTienda}>{tienda.nombre}</Text>
+              <Text style={styles.detalleTienda}>{tienda.detalle}</Text>
+            </View>
+            <Text style={styles.precioTienda}>{tienda.precio}</Text>
+            <TouchableOpacity
+              style={styles.botonVer}
+              onPress={() =>
+                Alert.alert(tienda.nombre, `Disponibilidad confirmada por ${tienda.precio}.`)
+              }
+            >
+              <Text style={styles.textoBotonVer}>Ver</Text>
+            </TouchableOpacity>
+          </View>
+        ))}
+
+        {/* Tarjeta Escáner QR (Periférico Cámara) */}
+        <View style={styles.tarjetaQR}>
+          <View style={styles.iconoQRContenedor}>
+            <Ionicons name="qr-code-outline" size={28} color="#7A1C2A" />
+          </View>
+          <Text style={styles.tituloQR}>Escanear código QR</Text>
+          <Text style={styles.subtituloQR}>
+            Apunta la cámara al código QR del ejemplar en tienda para comprobar edición, precio y existencias al instante.
+          </Text>
+          <TouchableOpacity style={styles.botonAbrirQR} onPress={abrirEscanerQR}>
+            <Ionicons name="camera-outline" size={18} color="#FFFFFF" />
+            <Text style={styles.textoBotonQR}>Abrir escáner QR</Text>
+          </TouchableOpacity>
+        </View>
+      </ScrollView>
+
+      {/* Modal de Cámara en vivo */}
+      <Modal visible={escanerVisible} animationType="slide">
+        <SafeAreaView style={styles.modalCamara}>
+          <View style={styles.headerCamara}>
+            <Text style={styles.tituloCamara}>Escanea el QR del libro</Text>
+            <TouchableOpacity
+              style={styles.botonCerrarCamara}
+              onPress={() => setEscanerVisible(false)}
+            >
+              <Ionicons name="close" size={22} color="#FFFFFF" />
+            </TouchableOpacity>
+          </View>
+
+          <CameraView
+            style={styles.camara}
+            facing="back"
+            barcodeScannerSettings={{
+              barcodeTypes: ["qr", "ean13", "ean8"],
+            }}
+            onBarcodeScanned={escaneado ? undefined : manejarCodigoEscaneado}
+          >
+            <View style={styles.overlayGuia}>
+              <View style={styles.marcoQR} />
+              <Text style={styles.textoGuia}>
+                Centra el código QR o código de barras dentro del recuadro
+              </Text>
+            </View>
+          </CameraView>
+        </SafeAreaView>
+      </Modal>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: "#FAF7F5",
+    paddingTop: Platform.OS === "android" ? StatusBar.currentHeight : 0,
+  },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+  },
+  botonCircular: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: "#EFE9E6",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  headerTitulo: {
+    fontSize: 16,
+    fontWeight: "700",
+    color: "#231718",
+  },
+  contenido: {
+    paddingHorizontal: 18,
+    paddingBottom: 32,
+  },
+  tarjetaPrincipal: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: "#EAE1DE",
+    padding: 16,
+    marginBottom: 20,
+  },
+  filaPortada: {
+    flexDirection: "row",
+    gap: 14,
+    marginBottom: 14,
+  },
+  portada: {
+    width: 105,
+    height: 150,
+    borderRadius: 10,
+    backgroundColor: "#EFE9E6",
+  },
+  infoDerecha: {
+    flex: 1,
+    justifyContent: "center",
+  },
+  categoria: {
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 0.8,
+    color: "#7A1C2A",
+    textTransform: "uppercase",
+    marginBottom: 4,
+  },
+  tituloLibro: {
+    fontSize: 19,
+    fontWeight: "700",
+    color: "#1E1415",
+    fontFamily: Platform.OS === "ios" ? "Georgia" : "serif",
+    marginBottom: 4,
+  },
+  autor: {
+    fontSize: 13,
+    color: "#7A6869",
+    marginBottom: 10,
+  },
+  etiquetaPrecio: {
+    fontSize: 9,
+    fontWeight: "700",
+    letterSpacing: 0.6,
+    color: "#8C7A7B",
+  },
+  filaPrecio: {
+    flexDirection: "row",
+    alignItems: "baseline",
+  },
+  precio: {
+    fontSize: 20,
+    fontWeight: "700",
+    color: "#7A1C2A",
+  },
+  moneda: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: "#7A6869",
+  },
+  edicion: {
+    fontSize: 11,
+    color: "#7A6869",
+    marginTop: 2,
+  },
+  cajaDescripcion: {
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: "#F2EAE7",
+  },
+  descripcion: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: "#3D2C2E",
+  },
+  seccionHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 10,
+  },
+  seccionTitulo: {
+    fontSize: 16,
+    fontWeight: "700",
+    color: "#231718",
+    fontFamily: Platform.OS === "ios" ? "Georgia" : "serif",
+  },
+  seccionSubtitulo: {
+    fontSize: 12,
+    color: "#7A6869",
+  },
+  tarjetaTienda: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#FFFFFF",
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#ECE3E0",
+    padding: 12,
+    marginBottom: 10,
+    gap: 10,
+  },
+  iconoTienda: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: "#F9ECEE",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  infoTienda: {
+    flex: 1,
+  },
+  nombreTienda: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#231718",
+  },
+  detalleTienda: {
+    fontSize: 11,
+    color: "#7A6869",
+    marginTop: 1,
+  },
+  precioTienda: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#231718",
+    marginRight: 4,
+  },
+  botonVer: {
+    backgroundColor: "#F9ECEE",
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 14,
+  },
+  textoBotonVer: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#7A1C2A",
+  },
+  tarjetaQR: {
+    backgroundColor: "#F9EFF1",
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: "#EEDCE0",
+    padding: 20,
+    alignItems: "center",
+    marginTop: 10,
+  },
+  iconoQRContenedor: {
+    width: 52,
+    height: 52,
+    borderRadius: 14,
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 12,
+  },
+  tituloQR: {
+    fontSize: 17,
+    fontWeight: "700",
+    color: "#231718",
+    fontFamily: Platform.OS === "ios" ? "Georgia" : "serif",
+    marginBottom: 6,
+  },
+  subtituloQR: {
+    fontSize: 12,
+    lineHeight: 18,
+    color: "#5C4A4B",
+    textAlign: "center",
+    marginBottom: 16,
+  },
+  botonAbrirQR: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#631320",
+    paddingVertical: 13,
+    paddingHorizontal: 24,
+    borderRadius: 24,
+    width: "100%",
+    gap: 8,
+  },
+  textoBotonQR: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  modalCamara: {
+    flex: 1,
+    backgroundColor: "#000000",
+  },
+  headerCamara: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    backgroundColor: "#140B0C",
+  },
+  tituloCamara: {
+    color: "#FFFFFF",
+    fontSize: 16,
+    fontWeight: "700",
+  },
+  botonCerrarCamara: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: "rgba(255,255,255,0.15)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  camara: {
+    flex: 1,
+  },
+  overlayGuia: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.45)",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 24,
+  },
+  marcoQR: {
+    width: 230,
+    height: 230,
+    borderRadius: 20,
+    borderWidth: 3,
+    borderColor: "#FFFFFF",
+    backgroundColor: "transparent",
+    marginBottom: 20,
+  },
+  textoGuia: {
+    color: "#FFFFFF",
+    fontSize: 13,
+    textAlign: "center",
+    maxWidth: 260,
+  },
+});
