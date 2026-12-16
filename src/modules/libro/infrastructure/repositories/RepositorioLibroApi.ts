@@ -1,5 +1,5 @@
 import { cerrarSesion, obtenerToken } from "@/core/auth/authService";
-import { router } from "expo-router"; // <--- AGREGAR ESTA LÍNEA
+import { router } from "expo-router";
 import { Libro } from "../../domain/entities/Libro";
 import { LibroRepository } from "../../domain/ports/LibroRepository";
 
@@ -13,10 +13,18 @@ async function obtenerHeaders(): Promise<HeadersInit> {
   };
 }
 
+async function ejecutarFetch(url: string, options?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, options);
+  } catch {
+    throw new Error("Sin conexión con el servidor. Verifica tu internet o intenta más tarde.");
+  }
+}
+
 async function manejarErrorHttp(response: Response, mensajeDefecto: string): Promise<never> {
   if (response.status === 401) {
     await cerrarSesion();
-    router.replace("/login" as any); 
+    router.replace("/login" as any);
     throw new Error("Sesión expirada. Por favor inicia sesión nuevamente.");
   }
   throw new Error(mensajeDefecto);
@@ -24,15 +32,32 @@ async function manejarErrorHttp(response: Response, mensajeDefecto: string): Pro
 
 export class RepositorioLibroApi implements LibroRepository {
   async obtenerTodos(): Promise<Libro[]> {
-    const response = await fetch(API_URL, {
-      headers: await obtenerHeaders(),
-    });
-    if (!response.ok) await manejarErrorHttp(response, "Error al obtener los libros");
-    return await response.json();
+    const headers = await obtenerHeaders();
+    let todosLosLibros: Libro[] = [];
+    let urlSiguiente: string | null = API_URL;
+
+    while (urlSiguiente) {
+      const response: Response = await ejecutarFetch(urlSiguiente, { headers });
+      if (!response.ok) await manejarErrorHttp(response, "Error al obtener los libros");
+
+      const data: any = await response.json();
+
+      if (Array.isArray(data)) {
+        // Compatibilidad si el endpoint devuelve un arreglo directo sin paginar
+        todosLosLibros = data;
+        break;
+      } else {
+        // Respuesta paginada de Django REST Framework: { count, next, previous, results }
+        todosLosLibros = [...todosLosLibros, ...(data.results ?? [])];
+        urlSiguiente = data.next;
+      }
+    }
+
+    return todosLosLibros;
   }
 
   async obtenerPorId(id: string): Promise<Libro | null> {
-    const response = await fetch(`${API_URL}${id}/`, {
+    const response = await ejecutarFetch(`${API_URL}${id}/`, {
       headers: await obtenerHeaders(),
     });
     if (response.status === 404) return null;
@@ -41,7 +66,7 @@ export class RepositorioLibroApi implements LibroRepository {
   }
 
   async guardar(libro: Libro): Promise<void> {
-    const response = await fetch(API_URL, {
+    const response = await ejecutarFetch(API_URL, {
       method: "POST",
       headers: await obtenerHeaders(),
       body: JSON.stringify(libro),
@@ -51,7 +76,7 @@ export class RepositorioLibroApi implements LibroRepository {
 
   async actualizar(libro: Libro): Promise<void> {
     const { id, ...datosSinId } = libro;
-    const response = await fetch(`${API_URL}${id}/`, {
+    const response = await ejecutarFetch(`${API_URL}${id}/`, {
       method: "PUT",
       headers: await obtenerHeaders(),
       body: JSON.stringify(datosSinId),
@@ -60,7 +85,7 @@ export class RepositorioLibroApi implements LibroRepository {
   }
 
   async eliminar(id: string): Promise<void> {
-    const response = await fetch(`${API_URL}${id}/`, {
+    const response = await ejecutarFetch(`${API_URL}${id}/`, {
       method: "DELETE",
       headers: await obtenerHeaders(),
     });

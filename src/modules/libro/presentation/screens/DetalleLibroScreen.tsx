@@ -5,6 +5,7 @@ import { useState } from "react";
 import {
     Alert,
     Image,
+    Linking,
     Modal,
     Platform,
     SafeAreaView,
@@ -37,31 +38,56 @@ export function DetalleLibroScreen() {
   const [escaneado, setEscaneado] = useState(false);
   const [permission, requestPermission] = useCameraPermissions();
 
-  async function abrirEscanerQR() {
-    if (!permission?.granted) {
-      const resultado = await requestPermission();
-      if (!resultado.granted) {
-        Alert.alert(
-          "Permiso requerido",
-          "Activa el permiso de la cámara para escanear códigos QR de los libros."
-        );
-        return;
+async function abrirEscanerQR() {
+    try {
+      if (!permission?.granted) {
+        const resultado = await requestPermission();
+        if (!resultado.granted) {
+          Alert.alert(
+            "Permiso de cámara denegado",
+            "Para escanear códigos QR necesitas permitir el acceso a la cámara. Puedes habilitarlo en Configuración o en los ajustes de tu teléfono.",
+            [
+              { text: "Cancelar", style: "cancel" },
+              { text: "Abrir Ajustes", onPress: () => Linking.openSettings() },
+            ]
+          );
+          return;
+        }
       }
+      setEscaneado(false);
+      setEscanerVisible(true);
+    } catch {
+      Alert.alert(
+        "Cámara no disponible",
+        "No se pudo acceder a la cámara en este dispositivo."
+      );
     }
-    setEscaneado(false);
-    setEscanerVisible(true);
   }
-
-  function manejarCodigoEscaneado({ data }: { type: string; data: string }) {
+ function manejarCodigoEscaneado({ type, data }: { type: string; data: string }) {
     if (escaneado) return;
     setEscaneado(true);
     setEscanerVisible(false);
 
-    Alert.alert(
-      "Código QR leído",
-      `Libro: ${params.nombre || "Ejemplar"}\nCódigo detectado: ${data}\nEstado: Edición verificada y disponible.`,
-      [{ text: "Aceptar" }]
-    );
+    const textoLimpio = data.trim();
+    const formato = type.toUpperCase(); // Ejemplo es para codigobarra lee todos: EAN13, CODE128, QR
+    const esUrl = /^https?:\/\//i.test(textoLimpio);
+
+    if (esUrl) {
+      Alert.alert(
+        "Enlace QR detectado",
+        `Dirección: ${textoLimpio}\n\n¿Deseas abrirla en el navegador?`,
+        [
+          { text: "Cerrar", style: "cancel" },
+          { text: "Abrir enlace", onPress: () => Linking.openURL(textoLimpio) },
+        ]
+      );
+    } else {
+      Alert.alert(
+        "Código de barras detectado",
+        `Formato: ${formato}\nCódigo/ISBN: ${textoLimpio}\nLibro: ${params.nombre || "Ejemplar"}`,
+        [{ text: "Aceptar" }]
+      );
+    }
   }
 
   return (
@@ -182,7 +208,7 @@ export function DetalleLibroScreen() {
             style={styles.camara}
             facing="back"
             barcodeScannerSettings={{
-              barcodeTypes: ["qr", "ean13", "ean8"],
+              barcodeTypes: ["qr", "ean13", "ean8","code128"],
             }}
             onBarcodeScanned={escaneado ? undefined : manejarCodigoEscaneado}
           >

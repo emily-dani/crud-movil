@@ -4,17 +4,22 @@ import {
     obtenerPerfilUsuario,
 } from "@/core/auth/authService";
 import { Ionicons } from "@expo/vector-icons";
+import { useCameraPermissions } from "expo-camera";
+import * as Notifications from "expo-notifications";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
     ActivityIndicator,
     Alert,
+    AppState,
     KeyboardAvoidingView,
+    Linking,
     Platform,
     SafeAreaView,
     ScrollView,
     StatusBar,
     StyleSheet,
+    Switch,
     Text,
     TextInput,
     TouchableOpacity,
@@ -33,9 +38,32 @@ export default function ConfiguracionScreen() {
   const [categoriaFavorita, setCategoriaFavorita] = useState("");
   const [esAdmin, setEsAdmin] = useState(false);
 
+  // Estados de permisos de periféricos
+  const [camaraPermiso, pedirPermisoCamara] = useCameraPermissions();
+  const [notificacionesActivas, setNotificacionesActivas] = useState(false);
+
   useEffect(() => {
     cargarDatos();
+    revisarEstadoNotificaciones();
+
+    // Sincronizar automáticamente cuando el usuario vuelve desde Ajustes de Android
+    const suscripcion = AppState.addEventListener("change", (estado) => {
+      if (estado === "active") {
+        revisarEstadoNotificaciones();
+      }
+    });
+
+    return () => suscripcion.remove();
   }, []);
+
+  async function revisarEstadoNotificaciones() {
+    try {
+      const { status } = await Notifications.getPermissionsAsync();
+      setNotificacionesActivas(status === "granted");
+    } catch {
+      setNotificacionesActivas(false);
+    }
+  }
 
   async function cargarDatos() {
     setCargando(true);
@@ -48,6 +76,60 @@ export default function ConfiguracionScreen() {
       setEsAdmin(perfil.esAdmin);
     } finally {
       setCargando(false);
+    }
+  }
+
+  async function manejarCambioCamara() {
+    if (camaraPermiso?.granted) {
+      Alert.alert(
+        "Cámara activa",
+        "El permiso de cámara está activo. Si deseas desactivarlo, puedes hacerlo desde los ajustes del dispositivo.",
+        [
+          { text: "Cerrar", style: "cancel" },
+          { text: "Ir a Ajustes", onPress: () => Linking.openSettings() },
+        ]
+      );
+      return;
+    }
+
+    const res = await pedirPermisoCamara();
+    if (!res.granted) {
+      Alert.alert(
+        "Permiso de cámara denegado",
+        "Para usar el escáner QR debes habilitar el permiso de Cámara en los ajustes de tu teléfono.",
+        [
+          { text: "Cancelar", style: "cancel" },
+          { text: "Abrir Ajustes", onPress: () => Linking.openSettings() },
+        ]
+      );
+    }
+  }
+
+  async function manejarCambioNotificaciones() {
+    if (notificacionesActivas) {
+      Alert.alert(
+        "Notificaciones activas",
+        "Las notificaciones están activas. Si deseas desactivarlas, hazlo desde los ajustes del dispositivo.",
+        [
+          { text: "Cerrar", style: "cancel" },
+          { text: "Ir a Ajustes", onPress: () => Linking.openSettings() },
+        ]
+      );
+      return;
+    }
+
+    const { status } = await Notifications.requestPermissionsAsync();
+    if (status === "granted") {
+      setNotificacionesActivas(true);
+    } else {
+      Alert.alert(
+        "Permiso de notificaciones denegado",
+        "Activa las Notificaciones en los ajustes de tu teléfono para recibir avisos al agregar libros.",
+        [
+          { text: "Cancelar", style: "cancel" },
+          { text: "Abrir Ajustes", onPress: () => Linking.openSettings() },
+        ]
+      );
     }
   }
 
@@ -261,6 +343,67 @@ export default function ConfiguracionScreen() {
             </View>
           </View>
 
+          {/* Sección PERMISOS DEL DISPOSITIVO */}
+          <Text style={styles.seccionTitulo}>PERMISOS DEL DISPOSITIVO</Text>
+
+          <View style={styles.grupoCampos}>
+            {/* Permiso de Cámara */}
+            <TouchableOpacity
+              style={[styles.filaCampo, styles.bordeInferior]}
+              onPress={manejarCambioCamara}
+              activeOpacity={0.75}
+            >
+              <View style={styles.iconoCampo}>
+                <Ionicons name="camera-outline" size={18} color="#7A1C2A" />
+              </View>
+              <View style={styles.textoCampoContenedor}>
+                <Text style={styles.valorCampo}>Cámara (Escáner QR)</Text>
+                <Text
+                  style={[
+                    styles.estadoPermiso,
+                    camaraPermiso?.granted ? styles.estadoActivo : styles.estadoDenegado,
+                  ]}
+                >
+                  {camaraPermiso?.granted ? "Permitido" : "Denegado • Toca para activar"}
+                </Text>
+              </View>
+              <Switch
+                value={Boolean(camaraPermiso?.granted)}
+                onValueChange={manejarCambioCamara}
+                trackColor={{ false: "#DDD3D0", true: "#631320" }}
+                thumbColor="#FFFFFF"
+              />
+            </TouchableOpacity>
+
+            {/* Permiso de Notificaciones */}
+            <TouchableOpacity
+              style={styles.filaCampo}
+              onPress={manejarCambioNotificaciones}
+              activeOpacity={0.75}
+            >
+              <View style={styles.iconoCampo}>
+                <Ionicons name="notifications-outline" size={18} color="#7A1C2A" />
+              </View>
+              <View style={styles.textoCampoContenedor}>
+                <Text style={styles.valorCampo}>Notificaciones</Text>
+                <Text
+                  style={[
+                    styles.estadoPermiso,
+                    notificacionesActivas ? styles.estadoActivo : styles.estadoDenegado,
+                  ]}
+                >
+                  {notificacionesActivas ? "Permitidas" : "Denegadas • Toca para activar"}
+                </Text>
+              </View>
+              <Switch
+                value={notificacionesActivas}
+                onValueChange={manejarCambioNotificaciones}
+                trackColor={{ false: "#DDD3D0", true: "#631320" }}
+                thumbColor="#FFFFFF"
+              />
+            </TouchableOpacity>
+          </View>
+
           {/* Botón Eliminar cuenta */}
           <TouchableOpacity
             style={styles.botonEliminarCuenta}
@@ -400,7 +543,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#ECE3E0",
     overflow: "hidden",
-    marginBottom: 28,
+    marginBottom: 24,
   },
   filaCampo: {
     flexDirection: "row",
@@ -433,6 +576,17 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "600",
     color: "#1E1415",
+  },
+  estadoPermiso: {
+    fontSize: 12,
+    fontWeight: "600",
+    marginTop: 2,
+  },
+  estadoActivo: {
+    color: "#2E7D32",
+  },
+  estadoDenegado: {
+    color: "#A61C2B",
   },
   inputCampo: {
     fontSize: 15,

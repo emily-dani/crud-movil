@@ -1,6 +1,6 @@
 import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
-import { Platform, Vibration } from "react-native";
+import { Alert, Linking, Platform, Vibration } from "react-native";
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -12,7 +12,7 @@ Notifications.setNotificationHandler({
   }),
 });
 
-export async function configurarNotificaciones(): Promise<boolean> {
+export async function configurarNotificaciones(mostrarAvisoSiNiega = false): Promise<boolean> {
   try {
     const esExpoGo = Constants.appOwnership === "expo";
     if (Platform.OS === "android" && !esExpoGo) {
@@ -33,21 +33,35 @@ export async function configurarNotificaciones(): Promise<boolean> {
       estadoFinal = status;
     }
 
-    return estadoFinal === "granted";
+    if (estadoFinal !== "granted") {
+      if (mostrarAvisoSiNiega) {
+        Alert.alert(
+          "Permiso de notificaciones denegado",
+          "El libro se guardó correctamente, pero no recibirás avisos visuales hasta que actives las notificaciones en Configuración o en Ajustes del teléfono.",
+          [
+            { text: "Entendido", style: "cancel" },
+            { text: "Abrir Ajustes", onPress: () => Linking.openSettings() },
+          ]
+        );
+      }
+      return false;
+    }
+
+    return true;
   } catch {
     return false;
   }
 }
 
 export async function notificarNuevoLibro(nombreLibro: string, categoria?: string): Promise<void> {
-  // Vibración física doble inmediata (funciona siempre en Expo Go y en APK)
+  // Vibración física doble inmediata 
   Vibration.vibrate([0, 400, 150, 400]);
 
   try {
     const esExpoGo = Constants.appOwnership === "expo";
-    if (esExpoGo) return; // En Expo Go Android no soporta notificaciones nativas
+    if (esExpoGo) return; // En Expo Go Android no soporta notificaciones nativas -_-..
 
-    const tienePermiso = await configurarNotificaciones();
+    const tienePermiso = await configurarNotificaciones(true);
     if (!tienePermiso) return;
 
     await Notifications.scheduleNotificationAsync({
