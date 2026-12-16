@@ -1,21 +1,29 @@
+import { esSuperUsuario } from "@/core/auth/authService";
 import { Ionicons } from "@expo/vector-icons";
 import { CameraView, useCameraPermissions } from "expo-camera";
+import * as ImagePicker from "expo-image-picker";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
-    Alert,
-    Image,
-    Linking,
-    Modal,
-    Platform,
-    SafeAreaView,
-    ScrollView,
-    StatusBar,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Alert,
+  Image,
+  Linking,
+  Modal,
+  Platform,
+  SafeAreaView,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
+import { actualizarLibro, obtenerLibroPorId } from "../../composicion";
+import type { Libro } from "../../domain/entities/Libro";
+
+const PORTADA_DEFECTO =
+  "https://images.unsplash.com/photo-1544947950-fa07a98d237f?auto=format&fit=crop&w=400&q=80";
 
 const TIENDAS_REFERENCIA = [
   { id: "1", nombre: "Librería El Péndulo", detalle: "En stock • Entrega hoy", precio: "$18.50", icono: "storefront-outline" as const },
@@ -31,14 +39,92 @@ export function DetalleLibroScreen() {
     categoria: string;
     ubicacion: string;
     descripcion: string;
+    foto?: string;
   }>();
 
+  const [libro, setLibro] = useState<Libro | null>(null);
+  const [esAdmin, setEsAdmin] = useState(false);
+  const [subiendoFoto, setSubiendoFoto] = useState(false);
   const [guardado, setGuardado] = useState(false);
   const [escanerVisible, setEscanerVisible] = useState(false);
   const [escaneado, setEscaneado] = useState(false);
   const [permission, requestPermission] = useCameraPermissions();
 
-async function abrirEscanerQR() {
+  useEffect(() => {
+    esSuperUsuario().then(setEsAdmin);
+  }, []);
+
+  useEffect(() => {
+    if (!params.id) return;
+    obtenerLibroPorId
+      .ejecutar(params.id)
+      .then((datos) => {
+        if (datos) setLibro(datos);
+      })
+      .catch(() => {
+        // Si falla la red, usa los parámetros recibidos al navegar
+      });
+  }, [params.id]);
+
+  async function cambiarFotoDesdeGaleria() {
+    if (!params.id) return;
+
+    const resultado = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      allowsEditing: true,
+      quality: 0.7,
+    });
+
+    if (resultado.canceled || resultado.assets.length === 0) return;
+
+    const asset = resultado.assets[0];
+    const fotoArchivo = {
+      uri: asset.uri,
+      name: asset.fileName ?? `libro-${Date.now()}.jpg`,
+      type: asset.mimeType ?? "image/jpeg",
+    };
+
+    setSubiendoFoto(true);
+    try {
+      const datosActuales = {
+        nombre: libro?.nombre ?? params.nombre ?? "",
+        descripcion: libro?.descripcion ?? params.descripcion ?? "",
+        categoria: libro?.categoria ?? params.categoria ?? "",
+        ubicacion: libro?.ubicacion ?? params.ubicacion ?? "",
+      };
+
+      const respuesta = await actualizarLibro.ejecutar(
+        params.id,
+        datosActuales,
+        fotoArchivo
+      );
+
+      if (!respuesta.ok) {
+        Alert.alert("Error", "No se pudo validar los datos del libro.");
+        return;
+      }
+
+      const actualizado = await obtenerLibroPorId.ejecutar(params.id);
+      if (actualizado) {
+        setLibro(actualizado);
+      } else {
+        setLibro((prev) =>
+          prev ? { ...prev, foto: asset.uri } : { id: params.id, ...datosActuales, foto: asset.uri }
+        );
+      }
+
+      Alert.alert("Listo", "La portada del libro se actualizó correctamente.");
+    } catch (err: any) {
+      Alert.alert(
+        "Detalle del error",
+        err?.message || String(err) || "Error desconocido"
+      );
+    } finally {
+      setSubiendoFoto(false);
+    }
+  }
+
+  async function abrirEscanerQR() {
     try {
       if (!permission?.granted) {
         const resultado = await requestPermission();
@@ -63,13 +149,14 @@ async function abrirEscanerQR() {
       );
     }
   }
- function manejarCodigoEscaneado({ type, data }: { type: string; data: string }) {
+
+  function manejarCodigoEscaneado({ type, data }: { type: string; data: string }) {
     if (escaneado) return;
     setEscaneado(true);
     setEscanerVisible(false);
 
     const textoLimpio = data.trim();
-    const formato = type.toUpperCase(); // Ejemplo es para codigobarra lee todos: EAN13, CODE128, QR
+    const formato = type.toUpperCase();
     const esUrl = /^https?:\/\//i.test(textoLimpio);
 
     if (esUrl) {
@@ -84,15 +171,17 @@ async function abrirEscanerQR() {
     } else {
       Alert.alert(
         "Código de barras detectado",
-        `Formato: ${formato}\nCódigo/ISBN: ${textoLimpio}\nLibro: ${params.nombre || "Ejemplar"}`,
+        `Formato: ${formato}\nCódigo/ISBN: ${textoLimpio}\nLibro: ${libro?.nombre || params.nombre || "Ejemplar"}`,
         [{ text: "Aceptar" }]
       );
     }
   }
 
+  const uriPortada = libro?.foto || params.foto || PORTADA_DEFECTO;
+  const tieneFotoReal = Boolean(libro?.foto || params.foto);
+
   return (
     <SafeAreaView style={styles.safeArea}>
-      {/* Cabecera */}
       <View style={styles.header}>
         <TouchableOpacity style={styles.botonCircular} onPress={() => router.back()}>
           <Ionicons name="arrow-back" size={20} color="#231718" />
@@ -114,22 +203,22 @@ async function abrirEscanerQR() {
         contentContainerStyle={styles.contenido}
         showsVerticalScrollIndicator={false}
       >
-        {/* Tarjeta principal del libro */}
         <View style={styles.tarjetaPrincipal}>
           <View style={styles.filaPortada}>
             <Image
-              source={{
-                uri: "https://images.unsplash.com/photo-1544947950-fa07a98d237f?auto=format&fit=crop&w=400&q=80",
-              }}
+              source={{ uri: uriPortada }}
               style={styles.portada}
+              resizeMode="cover"
             />
             <View style={styles.infoDerecha}>
-              <Text style={styles.categoria}>{params.categoria || "LECTURA"}</Text>
+              <Text style={styles.categoria}>
+                {libro?.categoria || params.categoria || "LECTURA"}
+              </Text>
               <Text style={styles.tituloLibro}>
-                {params.nombre || "Libro seleccionado"}
+                {libro?.nombre || params.nombre || "Libro seleccionado"}
               </Text>
               <Text style={styles.autor}>
-                {params.ubicacion || "Biblioteca Central"}
+                {libro?.ubicacion || params.ubicacion || "Biblioteca Central"}
               </Text>
 
               <Text style={styles.etiquetaPrecio}>COSTO ESTIMADO</Text>
@@ -143,12 +232,36 @@ async function abrirEscanerQR() {
 
           <View style={styles.cajaDescripcion}>
             <Text style={styles.descripcion}>
-              {params.descripcion || "Sin descripción registrada para este libro."}
+              {libro?.descripcion ||
+                params.descripcion ||
+                "Sin descripción registrada para este libro."}
             </Text>
           </View>
+
+          {esAdmin && (
+            <View style={styles.zonaAdminFoto}>
+              <TouchableOpacity
+                style={styles.botonCambiarFoto}
+                onPress={cambiarFotoDesdeGaleria}
+                disabled={subiendoFoto}
+              >
+                {subiendoFoto ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <>
+                    <Ionicons name="images-outline" size={18} color="#FFFFFF" />
+                    <Text style={styles.textoBotonCambiarFoto}>
+                      {tieneFotoReal
+                        ? "Cambiar foto desde galería"
+                        : "Subir foto desde galería"}
+                    </Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            </View>
+          )}
         </View>
 
-        {/* Sección Dónde encontrarlo */}
         <View style={styles.seccionHeader}>
           <Text style={styles.seccionTitulo}>Dónde encontrarlo</Text>
           <Text style={styles.seccionSubtitulo}>3 tiendas</Text>
@@ -175,7 +288,6 @@ async function abrirEscanerQR() {
           </View>
         ))}
 
-        {/* Tarjeta Escáner QR (Periférico Cámara) */}
         <View style={styles.tarjetaQR}>
           <View style={styles.iconoQRContenedor}>
             <Ionicons name="qr-code-outline" size={28} color="#7A1C2A" />
@@ -191,7 +303,6 @@ async function abrirEscanerQR() {
         </View>
       </ScrollView>
 
-      {/* Modal de Cámara en vivo */}
       <Modal visible={escanerVisible} animationType="slide">
         <SafeAreaView style={styles.modalCamara}>
           <View style={styles.headerCamara}>
@@ -208,7 +319,7 @@ async function abrirEscanerQR() {
             style={styles.camara}
             facing="back"
             barcodeScannerSettings={{
-              barcodeTypes: ["qr", "ean13", "ean8","code128"],
+              barcodeTypes: ["qr", "ean13", "ean8", "code128"],
             }}
             onBarcodeScanned={escaneado ? undefined : manejarCodigoEscaneado}
           >
@@ -332,6 +443,27 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 19,
     color: "#3D2C2E",
+  },
+  zonaAdminFoto: {
+    marginTop: 14,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: "#F2EAE7",
+  },
+  botonCambiarFoto: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#631320",
+    paddingVertical: 11,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    gap: 8,
+  },
+  textoBotonCambiarFoto: {
+    color: "#FFFFFF",
+    fontSize: 13,
+    fontWeight: "700",
   },
   seccionHeader: {
     flexDirection: "row",

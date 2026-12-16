@@ -1,6 +1,8 @@
+import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { actualizarLibro, crearLibro, obtenerLibroPorId } from "../../composicion";
+import type { FotoArchivo } from "../../domain/entities/Libro";
 import type { DatosLibro, ErroresLibro } from "../../domain/rules/validarLibro";
 
 const DATOS_VACIOS: DatosLibro = {
@@ -14,6 +16,8 @@ const DATOS_VACIOS: DatosLibro = {
 export function useFormularioLibro(id?: string) {
   const router = useRouter();
   const [datos, setDatos] = useState<DatosLibro>(DATOS_VACIOS);
+  const [foto, setFoto] = useState<FotoArchivo | null>(null);
+  const [fotoActualUrl, setFotoActualUrl] = useState<string | null>(null);
   const [errores, setErrores] = useState<ErroresLibro>({});
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null);
   const [cargando, setCargando] = useState(id !== undefined);
@@ -27,10 +31,11 @@ export function useFormularioLibro(id?: string) {
         if (libro) {
           setDatos({
             nombre: libro.nombre,
-            descripcion: libro.descripcion,
-            categoria: libro.categoria,
-            ubicacion: libro.ubicacion,
+            descripcion: libro.descripcion ?? "",
+            categoria: libro.categoria ?? "",
+            ubicacion: libro.ubicacion ?? "",
           });
+          setFotoActualUrl(libro.foto ?? null);
         } else {
           setErrorGeneral("Este libro ya no existe.");
         }
@@ -43,14 +48,31 @@ export function useFormularioLibro(id?: string) {
     setDatos((anterior) => ({ ...anterior, [campo]: valor }));
   }
 
+  async function seleccionarDeGaleria() {
+    const resultado = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      allowsEditing: true,
+      quality: 0.7,
+    });
+
+    if (!resultado.canceled && resultado.assets.length > 0) {
+      const asset = resultado.assets[0];
+      setFoto({
+        uri: asset.uri,
+        name: asset.fileName ?? `libro-${Date.now()}.jpg`,
+        type: asset.mimeType ?? "image/jpeg",
+      });
+    }
+  }
+
   async function guardar() {
     setGuardando(true);
     setErrorGeneral(null);
     try {
       const resultado =
         id === undefined
-          ? await crearLibro.ejecutar(datos)
-          : await actualizarLibro.ejecutar(id, datos);
+          ? await crearLibro.ejecutar(datos, foto)
+          : await actualizarLibro.ejecutar(id, datos, foto);
 
       if (!resultado.ok) {
         setErrores(resultado.errores);
@@ -64,5 +86,16 @@ export function useFormularioLibro(id?: string) {
     }
   }
 
-  return { datos, errores, errorGeneral, cargando, guardando, cambiar, guardar };
+  return {
+    datos,
+    foto,
+    fotoActualUrl,
+    errores,
+    errorGeneral,
+    cargando,
+    guardando,
+    cambiar,
+    seleccionarDeGaleria,
+    guardar,
+  };
 }

@@ -77,13 +77,14 @@ export function ListaLibrosScreen() {
 
       if (nuevos.length > 0) {
         const ultimoNuevo = nuevos[nuevos.length - 1];
-        const mensaje = `Nuevo libro agregado: "${ultimoNuevo.nombre}" (${ultimoNuevo.categoria})`;
+        const categoriaTexto = ultimoNuevo.categoria || "General";
+        const mensaje = `Nuevo libro agregado: "${ultimoNuevo.nombre}" (${categoriaTexto})`;
 
         setAvisoNuevoLibro(mensaje);
         setHistorialNotificaciones((prev) => [mensaje, ...prev]);
         setTieneSinLeer(true);
 
-        await notificarNuevoLibro(ultimoNuevo.nombre, ultimoNuevo.categoria);
+        await notificarNuevoLibro(ultimoNuevo.nombre, categoriaTexto);
 
         // Ocultar el banner flotante automáticamente tras 6 segundos
         setTimeout(() => setAvisoNuevoLibro(null), 6000);
@@ -140,7 +141,9 @@ export function ListaLibrosScreen() {
 
   const categorias = [
     "Todas",
-    ...Array.from(new Set(libros.map((l) => l.categoria).filter(Boolean))),
+    ...Array.from(
+      new Set(libros.map((l) => l.categoria).filter((c): c is string => Boolean(c)))
+    ),
   ];
 
   const librosFiltrados = libros.filter((libro) => {
@@ -280,9 +283,10 @@ export function ListaLibrosScreen() {
                   params: {
                     id: item.id,
                     nombre: item.nombre,
-                    categoria: item.categoria,
-                    ubicacion: item.ubicacion,
-                    descripcion: item.descripcion,
+                    categoria: item.categoria ?? "",
+                    ubicacion: item.ubicacion ?? "",
+                    descripcion: item.descripcion ?? "",
+                    foto: item.foto ?? "",
                   },
                 })
               }

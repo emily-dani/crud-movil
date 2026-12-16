@@ -1,10 +1,10 @@
-import type { Libro } from "../../domain/entities/Libro";
+import type { FotoArchivo, Libro } from "../../domain/entities/Libro";
 import type { LibroRepository } from "../../domain/ports/LibroRepository";
 import {
-    limpiarDatos,
-    validarLibro,
-    type DatosLibro,
-    type ErroresLibro,
+  limpiarDatos,
+  validarLibro,
+  type DatosLibro,
+  type ErroresLibro,
 } from "../../domain/rules/validarLibro";
 
 export type ResultadoActualizarLibro =
@@ -14,7 +14,11 @@ export type ResultadoActualizarLibro =
 export class ActualizarLibro {
   constructor(private readonly repositorio: LibroRepository) {}
 
-  async ejecutar(id: string, datos: DatosLibro): Promise<ResultadoActualizarLibro> {
+  async ejecutar(
+    id: string,
+    datos: DatosLibro,
+    foto?: FotoArchivo | null
+  ): Promise<ResultadoActualizarLibro> {
     const limpios = limpiarDatos(datos);
 
     const errores = validarLibro(limpios);
@@ -23,7 +27,7 @@ export class ActualizarLibro {
     }
 
     const libro: Libro = { id, ...limpios };
-    await this.repositorio.actualizar(libro);
+    await this.repositorio.actualizar(libro, foto);
     return { ok: true, libro };
   }
 }
