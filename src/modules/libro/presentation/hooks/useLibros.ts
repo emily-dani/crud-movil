@@ -15,7 +15,7 @@ export function useLibros() {
       setError(null);
     } catch {
       setError(
-        "No se pudieron cargar los libros. Revisa tu internet y el archivo .env.",
+        "Sin conexión con el servidor. Verifica tu internet o intenta más tarde.",
       );
     } finally {
       setCargando(false);

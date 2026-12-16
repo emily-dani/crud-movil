@@ -57,7 +57,7 @@ export class LibroRepositorySupabase implements LibroRepository {
   }
 
   async actualizar(libro: Libro): Promise<void> {
-    // .select("id") devuelve las filas realmente modificadas.
+    // devuelve las filas realmente modificadas.
     const { data, error } = await supabase
       .from(TABLA)
       .update(aFila(libro))

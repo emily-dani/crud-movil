@@ -13,11 +13,19 @@ async function obtenerHeaders(): Promise<HeadersInit> {
   };
 }
 
-async function ejecutarFetch(url: string, options?: RequestInit): Promise<Response> {
+async function ejecutarFetch(url: string, options?: RequestInit) {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 3000);
+
   try {
-    return await fetch(url, options);
+    return await fetch(url, {
+      ...options,
+      signal: controller.signal,
+    });
   } catch {
     throw new Error("Sin conexión con el servidor. Verifica tu internet o intenta más tarde.");
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 
