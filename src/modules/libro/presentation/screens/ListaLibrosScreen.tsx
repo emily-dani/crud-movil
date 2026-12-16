@@ -28,6 +28,7 @@ import { LibroCard } from "../components/LibroCard";
 import { useLibros } from "../hooks/useLibros";
 
 const LIBROS_VISTOS_KEY = "libros_conocidos_ids";
+const LIBROS_POR_PAGINA = 5;
 
 export function ListaLibrosScreen() {
   const router = useRouter();
@@ -36,6 +37,7 @@ export function ListaLibrosScreen() {
   const [rolCargado, setRolCargado] = useState(false);
   const [busqueda, setBusqueda] = useState("");
   const [categoriaSeleccionada, setCategoriaSeleccionada] = useState("Todas");
+  const [paginaActual, setPaginaActual] = useState(1);
   const [avisoNuevoLibro, setAvisoNuevoLibro] = useState<string | null>(null);
   const [historialNotificaciones, setHistorialNotificaciones] = useState<string[]>([]);
   const [tieneSinLeer, setTieneSinLeer] = useState(false);
@@ -49,6 +51,11 @@ export function ListaLibrosScreen() {
       }
     });
   }, []);
+
+  // Reiniciar a la página 1 cuando cambia el texto de búsqueda o la categoría
+  useEffect(() => {
+    setPaginaActual(1);
+  }, [busqueda, categoriaSeleccionada]);
 
   // Sondeo cada 8 segundos para usuarios normales
   useEffect(() => {
@@ -86,7 +93,6 @@ export function ListaLibrosScreen() {
 
         await notificarNuevoLibro(ultimoNuevo.nombre, categoriaTexto);
 
-        // Ocultar el banner flotante automáticamente tras 6 segundos
         setTimeout(() => setAvisoNuevoLibro(null), 6000);
       }
 
@@ -163,6 +169,11 @@ export function ListaLibrosScreen() {
     return coincideCategoria && coincideBusqueda;
   });
 
+  const totalPaginas = Math.max(1, Math.ceil(librosFiltrados.length / LIBROS_POR_PAGINA));
+  const paginaSegura = Math.min(paginaActual, totalPaginas);
+  const inicio = (paginaSegura - 1) * LIBROS_POR_PAGINA;
+  const librosPaginados = librosFiltrados.slice(inicio, inicio + LIBROS_POR_PAGINA);
+
   if (cargando) {
     return (
       <View style={styles.centro}>
@@ -185,7 +196,6 @@ export function ListaLibrosScreen() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.contenedor}>
-        {/* Banner flotante de notificación cuando llega un libro nuevo */}
         {avisoNuevoLibro && (
           <TouchableOpacity
             style={styles.bannerNotificacion}
@@ -208,7 +218,6 @@ export function ListaLibrosScreen() {
           </View>
 
           <View style={styles.headerActions}>
-            {/* Ícono de campana de notificaciones para usuario normal */}
             {!esAdmin && (
               <TouchableOpacity
                 style={styles.botonIcono}
@@ -269,9 +278,9 @@ export function ListaLibrosScreen() {
           </ScrollView>
         </View>
 
-        {/* Listado de libros */}
+        {/* Listado paginado de libros */}
         <FlatList
-          data={librosFiltrados}
+          data={librosPaginados}
           keyExtractor={(libro) => libro.id}
           renderItem={({ item }) => (
             <LibroCard
@@ -303,6 +312,39 @@ export function ListaLibrosScreen() {
                 ? "No se encontraron libros con ese filtro."
                 : "Aún no hay libros registrados."}
             </Text>
+          }
+ListFooterComponent={() =>
+            librosFiltrados.length > 0 ? (
+              <View style={styles.paginacionBar}>
+                <TouchableOpacity
+                  style={[
+                    styles.botonPagina,
+                    paginaSegura <= 1 && styles.botonPaginaDeshabilitado,
+                  ]}
+                  disabled={paginaSegura <= 1}
+                  onPress={() => setPaginaActual((p) => Math.max(1, p - 1))}
+                >
+                  <Ionicons name="chevron-back" size={16} color="#FFFFFF" />
+                  <Text style={styles.textoBotonPagina}>Anterior</Text>
+                </TouchableOpacity>
+
+                <Text style={styles.textoIndicadorPagina}>
+                  Página {paginaSegura} de {totalPaginas}
+                </Text>
+
+                <TouchableOpacity
+                  style={[
+                    styles.botonPagina,
+                    paginaSegura >= totalPaginas && styles.botonPaginaDeshabilitado,
+                  ]}
+                  disabled={paginaSegura >= totalPaginas}
+                  onPress={() => setPaginaActual((p) => Math.min(totalPaginas, p + 1))}
+                >
+                  <Text style={styles.textoBotonPagina}>Siguiente</Text>
+                  <Ionicons name="chevron-forward" size={16} color="#FFFFFF" />
+                </TouchableOpacity>
+              </View>
+            ) : null
           }
           contentContainerStyle={styles.lista}
           showsVerticalScrollIndicator={false}
@@ -475,6 +517,40 @@ const styles = StyleSheet.create({
   },
   separador: {
     height: 12,
+  },
+  paginacionBar: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginTop: 16,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#EAE1DE",
+  },
+  botonPagina: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#631320",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+    gap: 4,
+  },
+  botonPaginaDeshabilitado: {
+    opacity: 0.4,
+  },
+  textoBotonPagina: {
+    color: "#FFFFFF",
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  textoIndicadorPagina: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#231718",
   },
   vacio: {
     textAlign: "center",

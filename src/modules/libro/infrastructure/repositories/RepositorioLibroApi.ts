@@ -2,7 +2,10 @@ import { cerrarSesion, obtenerToken } from "@/core/auth/authService";
 import { router } from "expo-router";
 import { Platform } from "react-native";
 import type { FotoArchivo, Libro } from "../../domain/entities/Libro";
-import type { LibroRepository } from "../../domain/ports/LibroRepository";
+import type {
+  LibroRepository,
+  PaginaLibros,
+} from "../../domain/ports/LibroRepository";
 
 const BASE_SERVER = (process.env.EXPO_PUBLIC_API_URL ?? "").replace(/\/api\/?$/, "");
 const API_URL = `${process.env.EXPO_PUBLIC_API_URL}/libros/`;
@@ -120,6 +123,36 @@ async function manejarErrorHttp(response: Response, mensajeDefecto: string): Pro
 }
 
 export class RepositorioLibroApi implements LibroRepository {
+  async obtenerPaginado(pagina: number = 1, pageSize: number = 5): Promise<PaginaLibros> {
+    const headers = await obtenerHeaders();
+    const response = await ejecutarFetch(`${API_URL}?page=${pagina}`, { headers });
+    if (!response.ok) await manejarErrorHttp(response, "Error al obtener los libros");
+
+    const data: any = await response.json();
+
+    if (Array.isArray(data)) {
+      const items = data.map(normalizarLibro);
+      return {
+        items,
+        total: items.length,
+        paginaActual: 1,
+        totalPaginas: 1,
+        haySiguiente: false,
+        hayAnterior: false,
+      };
+    }
+
+    const total = data.count ?? 0;
+    return {
+      items: (data.results ?? []).map(normalizarLibro),
+      total,
+      paginaActual: pagina,
+      totalPaginas: Math.max(1, Math.ceil(total / pageSize)),
+      haySiguiente: Boolean(data.next),
+      hayAnterior: Boolean(data.previous),
+    };
+  }
+
   async obtenerTodos(): Promise<Libro[]> {
     const headers = await obtenerHeaders();
     let todosLosLibros: Libro[] = [];
